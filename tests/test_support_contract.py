@@ -19,6 +19,27 @@ def _job(name):
     return WORKFLOW[start:end]
 
 
+#: The published support claim is the single source of truth. Deriving the
+#: version list from it means adding a runtime is a doc + CI edit, and this
+#: guard then enforces that pyproject, the CI matrix and the cold-install
+#: edges all agree. Hardcoding the list here is what let 3.14 drift (#72).
+def supported_pythons():
+    rows = re.findall(r"(?m)^\| Python (3\.\d+) \| Supported[^|]*\|", SUPPORT)
+    versions = sorted({v for v in rows}, key=lambda v: int(v.split(".")[1]))
+    assert versions, "support matrix declares no supported Python runtimes"
+    return versions
+
+
+def test_supported_python_range_is_parsed_not_assumed():
+    """Guard the guard: a silent parse failure here would make every
+    version assertion below vacuously true."""
+    versions = supported_pythons()
+    assert len(versions) >= 4, versions
+    assert versions[0] == "3.10", versions
+    assert "Unsupported" in SUPPORT  # the 3.9-and-older row must not be caught
+    assert "3.9" not in versions
+
+
 def _cold_smoke_module():
     path = ROOT / "scripts/cold_artifact_smoke.py"
     spec = importlib.util.spec_from_file_location("cold_artifact_smoke", path)
@@ -31,9 +52,10 @@ def test_ubuntu_full_suite_covers_every_supported_python():
     full = _job("test")
     assert "runs-on: ubuntu-latest" in full
     assert "windows-latest" not in full and "macos-latest" not in full
-    for version in ("3.10", "3.11", "3.12", "3.13"):
-        assert f'"{version}"' in full
-        assert f'Programming Language :: Python :: {version}' in PYPROJECT
+    for version in supported_pythons():
+        assert f'"{version}"' in full, f"CI test matrix omits {version}"
+        assert f'Programming Language :: Python :: {version}' in PYPROJECT, (
+            f"pyproject declares no classifier for {version}")
     assert 'requires-python = ">=3.10"' in PYPROJECT
 
 
@@ -62,7 +84,9 @@ def test_platform_smoke_is_representative_not_full_matrix():
 
 def test_both_distribution_types_are_exercised_at_runtime_edges():
     cold = _job("cold-install")
-    assert 'python-version: ["3.10", "3.13"]' in cold
+    versions = supported_pythons()
+    edges = f'python-version: ["{versions[0]}", "{versions[-1]}"]'
+    assert edges in cold, f"cold-install must run the declared edges: {edges}"
     assert "Build wheel and source distribution" in cold
     assert "python -m build --outdir dist" in cold
     assert "python scripts/cold_artifact_smoke.py dist" in cold

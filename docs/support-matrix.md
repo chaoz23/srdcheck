@@ -11,7 +11,8 @@ Python and operating-system combination runs the same depth of CI.
 | Python 3.10 | Supported; minimum runtime | Full Ubuntu suite, minimum build/runtime lane, wheel and source-distribution cold installs |
 | Python 3.11 | Supported | Full Ubuntu suite |
 | Python 3.12 | Supported | Full Ubuntu suite; representative Windows and macOS artifact smoke |
-| Python 3.13 | Supported | Full Ubuntu suite, wheel and source-distribution cold installs |
+| Python 3.13 | Supported | Full Ubuntu suite |
+| Python 3.14 | Supported | Full Ubuntu suite, wheel and source-distribution cold installs |
 | Python 3.9 and older | Unsupported | Rejected by package metadata (`requires-python = ">=3.10"`) |
 
 srdcheck has no required third-party runtime packages. The `minimum-runtime` CI
@@ -23,13 +24,13 @@ declared backend (`setuptools==83.0.0`), installing with `--no-deps` and
 
 | Platform | Support | CI contract |
 | --- | --- | --- |
-| Ubuntu | Supported, full-suite tier | The complete test, provenance, generated-file, golden-verdict, and adapter-conformance suite runs on Python 3.10, 3.11, 3.12, and 3.13. |
+| Ubuntu | Supported, full-suite tier | The complete test, provenance, generated-file, golden-verdict, and adapter-conformance suite runs on Python 3.10, 3.11, 3.12, 3.13, and 3.14. |
 | Windows | Supported, smoke tier | Python 3.12 builds and cold-installs both the wheel and source distribution, then runs the platform smoke contract. |
 | macOS | Supported, smoke tier | Python 3.12 builds and cold-installs both the wheel and source distribution, then runs the platform smoke contract. |
 | Other operating systems | Best effort | No continuous project CI; portable Python defects may still be considered. |
 
 Windows and macOS are deliberately representative smoke lanes, not claims of
-full Python-by-OS matrix parity. Python 3.10–3.13 is the runtime support range;
+full Python-by-OS matrix parity. Python 3.10–3.14 is the runtime support range;
 Ubuntu provides exhaustive version evidence, while Python 3.12 provides the
 continuous platform evidence for Windows and macOS.
 
@@ -51,10 +52,30 @@ systems. For every artifact supplied, it:
    console entry point.
 
 The `cold-install` CI job applies this contract to both wheel and source
-distribution on the supported Python edges (3.10 and 3.13). The
+distribution on the supported Python edges (3.10 and 3.14). The
 `platform-smoke` job applies the same two-artifact contract on Windows and
 macOS. This keeps the support claim tied to installed public interfaces rather
 than a source-tree-only import.
+
+## Interpreter-dependent refusals
+
+One documented behaviour differs across the supported range, and it is a
+difference in *which* honest refusal you get, never in whether a request is
+refused.
+
+CPython 3.14 replaced the recursive JSON scanner. Pathologically nested input
+(thousands of levels) therefore overflows the stack while parsing on 3.10-3.13
+but parses successfully on 3.14, where it then fails schema validation instead:
+
+| Runtime | MCP JSON-RPC | CLI |
+| --- | --- | --- |
+| 3.10-3.13 | `-32700` parse error | exit 3, `bad input:` (usage) |
+| 3.14 | `-32600` invalid request | exit 2, `cannot-adjudicate`, `invalid-input` |
+
+Both refuse, neither crashes, and neither returns a verdict. Callers that
+branch on the exact code for malformed input should treat `-32700` and
+`-32600` (and exits 2 and 3) as equivalent refusals. Pinning a single code is
+what made the suite fail on 3.14 before it was supported (#72).
 
 ## Build dependency floor
 
