@@ -875,21 +875,43 @@ def test_deep_open_lineage_event_is_a_structured_refusal_everywhere():
 
 
 def test_deep_json_parse_boundaries_do_not_crash_cli_or_mcp_stdio():
+    """Pathological nesting must be refused, never crash and never adjudicate.
+
+    Which refusal you get depends on the interpreter, so this asserts the
+    contract rather than one code. CPython <=3.13 overflows the stack while
+    parsing, so the payload never becomes a request: JSON-RPC -32700 (parse
+    error) and CLI exit 3 (usage). CPython >=3.14 has a non-recursive JSON
+    scanner, so the same bytes parse into a 10,000-deep object that then fails
+    schema validation: JSON-RPC -32600 (invalid request) and CLI exit 2
+    (cannot-adjudicate, reason_code invalid-input).
+
+    Both are honest refusals and neither crashes. Pinning one code made the
+    suite fail on 3.14 for a difference that is not a defect (#72). What must
+    never happen is a verdict (exit 0/1), a success response, or a traceback.
+    """
     deep_json = '{"next":' * 10000 + "0" + "}" * 10000
 
     out = io.StringIO()
     Server([ADAPTER]).serve(io.StringIO(deep_json + "\n"), out)
     response = json.loads(out.getvalue())
-    assert response["error"]["code"] == -32700
+    assert "result" not in response, "pathological nesting must not succeed"
+    # -32700 parse error (<=3.13) or -32600 invalid request (>=3.14)
+    assert response["error"]["code"] in (-32700, -32600), response["error"]
 
     completed = subprocess.run(
         [sys.executable, "-m", "srdcheck", "query", "event.apply",
          deep_json],
         cwd=ROOT, capture_output=True, text=True, timeout=30,
     )
-    assert completed.returncode == 3
-    assert json.loads(completed.stdout)["error"].startswith("bad input:")
+    # Never a verdict: 2 = cannot-adjudicate, 3 = usage. Never 0 or 1.
+    assert completed.returncode in (2, 3), completed.returncode
     assert "Traceback" not in completed.stderr
+    payload = json.loads(completed.stdout)
+    if completed.returncode == 3:
+        assert payload["error"].startswith("bad input:")
+    else:
+        assert payload["verdict"] == "cannot-adjudicate"
+        assert payload["data"]["reason_code"] == "invalid-input"
 
 
 def test_cli_missing_event_fact_matches_library_contract():
