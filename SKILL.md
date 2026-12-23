@@ -25,9 +25,20 @@ authority stays with the DM.
    checked scope · 1 conflicts with it · 2 cannot-adjudicate. "Legal" means
    legal *within the verdict's `checked_scope`* — never global legality;
    `unchecked_scope` lists what was not examined.
-2. **Exit 2 is a first-class honest answer, never an error.** It means the
-   question is outside the loaded rulesets or genuinely up to the DM. Route it
-   to a human ruling; do not retry, rephrase, or guess.
+2. **Exit 2 is a first-class honest answer, never an error.** It returns a
+   full verdict object, not an error shape, and `data` carries refusal
+   contract 1.1: `reason_code`, `recoverability`, `suggested_next_action` and
+   `missing_inputs`. **Act on that data — do not blanket-escalate.** Only the
+   `authority` class needs a human.
+   - `retry` — fix and resend: `invalid-input` (repair the request),
+     `missing-fact` (supply the facts named in `missing_inputs`).
+   - `alternate-path` — this ruleset cannot answer: `unsupported-content`
+     (select another adapter), `unmodeled-rule` (use another capability).
+   - `authority` — **route to a human ruling**: `rules-ambiguous`,
+     `gm-discretion`.
+   - `conflict` — `stale-state`: reconcile your state, then resend.
+
+   The authoritative mapping is `srdcheck capabilities`.
 3. **Cite what it cites.** Applied rules carry verbatim SRD quotes — relay
    the citation, don't paraphrase from your own rules memory. Boundary
    refusals carry no citations, on purpose.
@@ -46,11 +57,14 @@ echo '{"type":"...","params":{...}}' | srdcheck --pipe
 MCP: command `srdcheck-mcp` (stdio), same tools with `_` for `.`
 (e.g. `grapple_initiate`). Input schemas: `srdcheck --schema` or tool.json.
 
-Query types (srd-5.2.1 adapter): attack.modifiers · check.make ·
+Query types (srd-5.2.1 adapter, all 21): attack.modifiers · check.make ·
 concentration.check · creature.stats · creature.valid · encounter.xp-budget ·
-event.apply · feature.uses · grapple.initiate · help.assist · mage-hand.use ·
-opportunity-attack.provoked · passive.perception · reaction.available ·
-roll.compose · save.check · spell.facts · turn.options · turn.plan
+event.apply · feature.uses · grapple.initiate · help.assist · jurisdiction ·
+mage-hand.use · opportunity-attack.provoked · passive.perception ·
+reaction.available · roll.compose · save.check · spell.facts ·
+transition.commit · turn.options · turn.plan
+
+Other adapters declare their own; `srdcheck capabilities` is authoritative.
 
 ## Worked example
 
