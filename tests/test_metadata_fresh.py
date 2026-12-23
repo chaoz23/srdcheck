@@ -115,3 +115,38 @@ def test_cli_reports_the_same_version():
     if out.returncode != 0:
         return  # --version not implemented; covered by other surfaces
     assert srdcheck.__version__ in out.stdout
+
+
+#: Declarative version surfaces outside pyproject. These state the *current*
+#: engine version as a machine-readable field or a status claim, so each must
+#: track the single source. Prose and historical mentions ("Engine 0.9.0
+#: introduces this additive contract") are deliberately out of scope: they are
+#: statements about a past release, not claims about this one.
+DECLARED_VERSION_SURFACES = {
+    "SKILL.md": r"(?m)^version:\s*(\S+)\s*$",
+    "README.md": r"\*\*Status: v(\d+\.\d+\.\d+)",
+}
+
+
+def test_declarative_version_surfaces_track_the_single_source():
+    """SKILL.md frontmatter and the README status claim are hand-maintained
+    duplicates of the version (#79). 0.5.0 shipped a package at 0.5.0 whose MCP
+    server said 0.2.0 because a literal was gated nowhere; these were the
+    remaining ungated literals.
+    """
+    for name, pattern in DECLARED_VERSION_SURFACES.items():
+        text = (ROOT / name).read_text(encoding="utf-8")
+        found = re.search(pattern, text)
+        assert found, f"{name}: no version declaration matched {pattern!r}"
+        assert found.group(1) == srdcheck.__version__, (
+            f"{name} declares {found.group(1)!r} but the package is "
+            f"{srdcheck.__version__!r}")
+
+
+def test_the_version_surface_scan_is_not_vacuous():
+    """Guard the guard: a pattern that stopped matching would make the check
+    above pass while the literal rotted."""
+    assert len(DECLARED_VERSION_SURFACES) >= 2
+    for name, pattern in DECLARED_VERSION_SURFACES.items():
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert re.search(pattern, text), f"{name}: scan went blind"
