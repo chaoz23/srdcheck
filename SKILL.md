@@ -1,6 +1,6 @@
 ---
 name: srdcheck
-version: 0.9.0
+version: 0.10.0
 description: >
   Deterministic rules verdicts for D&D 5e game-running agents, cited to the
   SRD 5.2.1 (2024 rules). Use it mid-turn whenever a rules question has a

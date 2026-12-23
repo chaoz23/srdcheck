@@ -29,7 +29,7 @@ Machine metadata lives in `data`; agents branch on it instead of parsing `why`. 
 
 ## Release identity
 
-Engine `0.9.0`; verdict schema `4.0`; compatibility `N/N-1` over `0.9, 0.8`.
+Engine `0.10.0`; verdict schema `4.0`; compatibility `N/N-1` over `0.10, 0.9`.
 
 | adapter | adapter version | data version | rules version | digest |
 |---|---:|---:|---:|---|

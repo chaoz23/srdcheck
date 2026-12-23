@@ -35,7 +35,7 @@ WHY_STABILITY = "non-contractual"
 # 0.6 lived on main but was never published; 0.5 is therefore the actual
 # previous public minor for both the internal 0.6 line and the 0.7 release.
 PREVIOUS_ENGINE_MINOR = {
-    "0.6": "0.5", "0.7": "0.5", "0.8": "0.7", "0.9": "0.8",
+    "0.6": "0.5", "0.7": "0.5", "0.8": "0.7", "0.9": "0.8", "0.10": "0.9",
 }
 
 
