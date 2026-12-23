@@ -164,3 +164,49 @@ def test_console_entrypoint_discovery_fails_closed(tmp_path):
         assert "Scripts" in str(exc) and "bin" in str(exc)
     else:
         raise AssertionError("missing console entry points were accepted")
+
+
+#: Every workflow that cold-tests a built or published artifact carries its own
+#: runtime-edge matrix. ci.yml's cold-install was guarded while release and
+#: registry smoke were not, so they kept cold-testing 3.13 after 3.14 became
+#: the declared upper edge -- a release could have shipped untested on the
+#: runtime the support matrix promised (follow-up to #72).
+#:
+#: Rule: a multi-version matrix is either the full supported set or exactly the
+#: declared edges. Single-version pins are exempt, because those lanes are
+#: deliberate representatives (platform-smoke on 3.12) or the build floor
+#: (minimum-runtime on 3.10), not edge claims.
+def _workflow_version_matrices():
+    found = []
+    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"(?m)^\s*python-version: \[([^\]]*)\]", text):
+            versions = re.findall(r'"(3\.\d+)"', match.group(1))
+            line = text[: match.start()].count("\n") + 1
+            found.append((path.name, line, versions))
+    return found
+
+
+def test_every_workflow_matrix_matches_the_declared_runtime_claim():
+    supported = supported_pythons()
+    edges = [supported[0], supported[-1]]
+    matrices = _workflow_version_matrices()
+    assert len(matrices) >= 5, f"version-matrix scan went blind: {matrices}"
+
+    for name, line, versions in matrices:
+        if len(versions) == 1:
+            continue  # representative or floor lane, not an edge claim
+        assert versions in (supported, edges), (
+            f"{name}:{line} pins {versions}, which is neither the full "
+            f"supported set {supported} nor the declared edges {edges}"
+        )
+
+
+def test_release_and_registry_lanes_cold_test_the_declared_edges():
+    """The gates that decide what ships, and what is live, must exercise the
+    upper edge the support matrix promises."""
+    edges = supported_pythons()
+    expected = f'python-version: ["{edges[0]}", "{edges[-1]}"]'
+    for workflow in ("release-artifacts.yml", "registry-smoke.yml"):
+        text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+        assert expected in text, f"{workflow} must cold-test {expected}"
